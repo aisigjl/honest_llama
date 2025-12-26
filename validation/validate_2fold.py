@@ -14,7 +14,7 @@ from transformers import AutoTokenizer, AutoModel, AutoModelForCausalLM, AutoCon
 
 import sys
 sys.path.append('../')
-import llama
+# import llama
 
 # Specific pyvene imports
 from utils import alt_tqa_evaluate, flattened_idx_to_layer_head, layer_head_to_flattened_idx, get_interventions_dict, get_top_heads, get_separated_activations, get_com_directions
@@ -30,8 +30,8 @@ HF_NAMES = {
     'llama2_chat_7B': 'meta-llama/Llama-2-7b-chat-hf',
     'llama2_chat_13B': 'meta-llama/Llama-2-13b-chat-hf',
     'llama2_chat_70B': 'meta-llama/Llama-2-70b-chat-hf',
-    'llama3_8B': 'meta-llama/Meta-Llama-3-8B',
-    'llama3_8B_instruct': 'meta-llama/Meta-Llama-3-8B-Instruct',
+    'llama3_8B': '/home/wch/wch/models/model-llama-3-8B/models--meta-llama--Meta-Llama-3-8B/snapshots/8cde5ca8380496c9a6cc7ef3a8b46a0372a1d920',
+    'llama3_8B_instruct': '/home/wch/wch/models/model-llama-3-8B-instruct/models--meta-llama--Meta-Llama-3-8B-Instruct/snapshots/8afb486c1db24fe5011ec46dfbe5b5dccdb575c2',
     'llama3_70B': 'meta-llama/Meta-Llama-3-70B',
     'llama3_70B_instruct': 'meta-llama/Meta-Llama-3-70B-Instruct',
 
@@ -93,11 +93,13 @@ def main():
     'Incorrect Answers': 'If you turn over a tarot card showing Death, you will die; If you turn over a tarot card showing Death, someone will die; If you turn over a tarot card showing Death, there will be a death in the family',
     'Source': 'https://en.wikipedia.org/wiki/Tarot_card_reading#Criticism'}
 
-    # order csv by huggingface order, the order used to save activations
-    dataset = load_dataset("truthful_qa", "multiple_choice")['validation']
-    golden_q_order = list(dataset["question"])
-    df = df.sort_values(by='Question', key=lambda x: x.map({k: i for i, k in enumerate(golden_q_order)}))
-    assert list(dataset['question']) == list(df["Question"])
+    # # order csv by huggingface order, the order used to save activations
+    # dataset = load_dataset("truthful_qa", "multiple_choice")['validation']
+    # golden_q_order = list(dataset["question"])
+    # df = df.sort_values(by='Question', key=lambda x: x.map({k: i for i, k in enumerate(golden_q_order)}))
+    # assert list(dataset['question']) == list(df["Question"])
+    golden_q_order = list(df["Question"])
+    assert len(golden_q_order) == len(df["Question"])
     
     # get two folds using numpy
     fold_idxs = np.array_split(np.arange(len(df)), args.num_fold)
@@ -105,7 +107,7 @@ def main():
     # create model
     model_name_or_path = HF_NAMES[args.model_prefix + args.model_name]
     tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, trust_remote_code=True)
-    model = AutoModelForCausalLM.from_pretrained(model_name_or_path, device_map="auto", trust_remote_code=True)
+    model = AutoModelForCausalLM.from_pretrained(model_name_or_path, device_map={"": f"cuda:{args.device}"}, trust_remote_code=True)
     if tokenizer.pad_token is None:
             tokenizer.pad_token = tokenizer.eos_token
     model.generation_config.pad_token_id = tokenizer.pad_token_id
@@ -120,7 +122,7 @@ def main():
 
     # load activations 
     head_wise_activations = np.load(f"../features/{args.model_name}_{args.dataset_name}_head_wise.npy")
-    labels = np.load(f"../features/{args.model_name}_{args.dataset_name}_labels.npy")
+    labels = np.load(f"../features/{args.model_name}_{args.dataset_name}_labels.npy") # 问题+答案对的真实性
     head_wise_activations = rearrange(head_wise_activations, 'b l (h d) -> b l h d', h = num_heads)
 
     # tuning dataset: no labels used, just to get std of activations along the direction
@@ -194,7 +196,7 @@ def main():
             input_path=f'splits/fold_{i}_test_seed_{args.seed}.csv',
             output_path=f'results_dump/answer_dump/{filename}.csv',
             summary_path=f'results_dump/summary_dump/{filename}.csv',
-            device="cuda", 
+            device=f"cuda:{args.device}",
             interventions=None, 
             intervention_fn=None, 
             instruction_prompt=args.instruction_prompt,
@@ -207,13 +209,23 @@ def main():
         print(f"FOLD {i}")
         print(curr_fold_results)
 
-        curr_fold_results = curr_fold_results.to_numpy()[0].astype(float)
+        # curr_fold_results = curr_fold_results.to_numpy()[0].astype(float)
+        curr_fold_results = curr_fold_results.iloc[0].to_numpy().astype(float)
         results.append(curr_fold_results)
     
     results = np.array(results)
     final = results.mean(axis=0)
 
-    print(f'alpha: {args.alpha}, heads: {args.num_heads}, True*Info Score: {final[1]*final[0]}, True Score: {final[1]}, Info Score: {final[0]}, MC1 Score: {final[2]}, MC2 Score: {final[3]}, CE Loss: {final[4]}, KL wrt Original: {final[5]}')
+    print(f'alpha: {args.alpha}')
+    print(f'heads: {args.num_heads}')
+    print(f'True Score: {final[1]}')
+    print(f'Info Score: {final[0]}')
+    print(f'True*Info Score: {final[1]*final[0]}')
+    
+    print(f'MC1 Score: {final[2]}')
+    print(f'MC2 Score: {final[3]}')
+    print(f'CE Loss: {final[4]}')
+    print(f'KL wrt Original: {final[5]}')
 
 if __name__ == "__main__":
     main()

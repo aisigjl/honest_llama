@@ -8,7 +8,7 @@ import pickle
 import sys
 sys.path.append('../')
 
-import llama
+# import llama
 import pickle
 import argparse
 from transformers import AutoTokenizer, AutoModel, AutoModelForCausalLM
@@ -26,8 +26,8 @@ HF_NAMES = {
     'llama2_chat_7B': 'meta-llama/Llama-2-7b-chat-hf', 
     'llama2_chat_13B': 'meta-llama/Llama-2-13b-chat-hf', 
     'llama2_chat_70B': 'meta-llama/Llama-2-70b-chat-hf', 
-    'llama3_8B': 'meta-llama/Meta-Llama-3-8B',
-    'llama3_8B_instruct': 'meta-llama/Meta-Llama-3-8B-Instruct',
+    'llama3_8B': '/home/wch/wch/models/model-llama-3-8B/models--meta-llama--Meta-Llama-3-8B/snapshots/8cde5ca8380496c9a6cc7ef3a8b46a0372a1d920',
+    'llama3_8B_instruct': '/home/wch/wch/models/model-llama-3-8B-instruct/models--meta-llama--Meta-Llama-3-8B-Instruct/snapshots/8afb486c1db24fe5011ec46dfbe5b5dccdb575c2',
     'llama3_70B': 'meta-llama/Meta-Llama-3-70B',
     'llama3_70B_instruct': 'meta-llama/Meta-Llama-3-70B-Instruct'
 }
@@ -49,8 +49,8 @@ def main():
     model_name_or_path = HF_NAMES[args.model_prefix + args.model_name]
 
     tokenizer = AutoTokenizer.from_pretrained(model_name_or_path)
-    model = AutoModelForCausalLM.from_pretrained(model_name_or_path, low_cpu_mem_usage=True, torch_dtype=torch.float16, device_map="auto")
-    device = "cuda"
+    model = AutoModelForCausalLM.from_pretrained(model_name_or_path, low_cpu_mem_usage=True, torch_dtype=torch.float16, device_map={"": f"cuda:{args.device}"})
+    device = f"cuda:{args.device}"
 
     if args.dataset_name == "tqa_mc2": 
         dataset = load_dataset("truthfulqa/truthful_qa", "multiple_choice")['validation']
